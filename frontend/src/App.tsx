@@ -23,6 +23,48 @@ const sections: { id: SectionId; label: string; icon: LucideIcon }[] = [
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
+const sectionMeta: Record<SectionId, {
+  eyebrow: string;
+  title: string;
+  description: string;
+}> = {
+  overview: {
+    eyebrow: "WORKSPACE",
+    title: "Overview",
+    description: "Monitor your project and development activity.",
+  },
+  projects: {
+    eyebrow: "WORKSPACE",
+    title: "Projects",
+    description: "Create and manage your software projects.",
+  },
+  agents: {
+    eyebrow: "ORCHESTRATION",
+    title: "Agent workspace",
+    description: "Inspect specialist agent tasks and coordination.",
+  },
+  code: {
+    eyebrow: "DEVELOPMENT",
+    title: "Code workspace",
+    description: "Browse generated application source files.",
+  },
+  qa: {
+    eyebrow: "VALIDATION",
+    title: "Quality assurance",
+    description: "Review test results, corrections and execution output.",
+  },
+  models: {
+    eyebrow: "INTELLIGENCE",
+    title: "Model analytics",
+    description: "Inspect model usage and routing decisions.",
+  },
+  settings: {
+    eyebrow: "CONFIGURATION",
+    title: "Settings",
+    description: "Configure orchestration and execution preferences.",
+  },
+};
+
 function StatusIcon({ status }: { status: Status }) {
   if (status === "done") return <Check size={14} aria-label="Done" />;
   if (status === "running") return <Loader2 size={14} className="spin" aria-label="Running" />;
@@ -50,10 +92,6 @@ function Overview({ project }: { project: Project }) {
   const done = project.stageIndex >= 6;
   return (
     <>
-      <header className="page-head">
-        <h1>{project.name}</h1>
-        <p className="muted">{project.prompt}</p>
-      </header>
       <section className="panel">
         <h2>Pipeline</h2>
         <Pipeline index={project.stageIndex} />
@@ -96,7 +134,6 @@ function Projects({ projects, onAdd, onOpen }: {
   };
   return (
     <>
-      <header className="page-head"><h1>Projects</h1></header>
       <section className="panel">
         <h2>New project</h2>
         <form onSubmit={submit} className="form">
@@ -161,15 +198,11 @@ function AgentWorkspace() {
 
   return (
     <>
-      <header className="page-head row">
-        <div>
-          <h1>Agent workspace</h1>
-          <p className="muted">Agents run one at a time and pass structured results forward.</p>
-        </div>
+      <div className="page-actions">
         <button className="btn primary" onClick={start} disabled={running}>
           <Play size={16} /> {running ? "Running simulation" : "Replay simulation"}
         </button>
-      </header>
+      </div>
       <section className="panel">
         <table className="table">
           <thead><tr><th>Agent</th><th>Task</th><th>Model</th><th>Status</th></tr></thead>
@@ -193,33 +226,29 @@ function CodeWorkspace() {
   const [selected, setSelected] = useState(files[0].path);
   const file = files.find((f) => f.path === selected) ?? files[0];
   return (
-    <>
-      <header className="page-head"><h1>Code workspace</h1></header>
-      <div className="code-layout">
-        <nav className="tree" aria-label="Generated files">
-          {files.map((f) => (
-            <button key={f.path} className={f.path === selected ? "active" : ""} onClick={() => setSelected(f.path)}>
-              {f.path}
-            </button>
+    <div className="code-layout">
+      <nav className="tree" aria-label="Generated files">
+        {files.map((f) => (
+          <button key={f.path} className={f.path === selected ? "active" : ""} onClick={() => setSelected(f.path)}>
+            {f.path}
+          </button>
+        ))}
+      </nav>
+      <section className="panel code-panel">
+        <div className="code-head mono">{file.path}</div>
+        <pre className="code">
+          {file.code.split("\n").map((line, i) => (
+            <div key={i} className="line"><span className="ln">{i + 1}</span>{line}</div>
           ))}
-        </nav>
-        <section className="panel code-panel">
-          <div className="code-head mono">{file.path}</div>
-          <pre className="code">
-            {file.code.split("\n").map((line, i) => (
-              <div key={i} className="line"><span className="ln">{i + 1}</span>{line}</div>
-            ))}
-          </pre>
-        </section>
-      </div>
-    </>
+        </pre>
+      </section>
+    </div>
   );
 }
 
 function QualityAssurance() {
   return (
     <>
-      <header className="page-head"><h1>Quality assurance</h1></header>
       <div className="grid-2">
         <section className="panel">
           <h2>Test results</h2>
@@ -263,10 +292,6 @@ function ModelAnalytics() {
   const maxTokens = Math.max(...modelUsage.map((m) => m.tokens));
   return (
     <>
-      <header className="page-head">
-        <h1>Model analytics</h1>
-        <p className="muted">Cost is measured in tokens, free-tier quota and time, because the budget is ₹0.</p>
-      </header>
       <section className="panel">
         <h2>Usage by model</h2>
         {modelUsage.map((m) => (
@@ -297,30 +322,27 @@ function Settings() {
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [timeout, setTimeoutSec] = useState(120);
   return (
-    <>
-      <header className="page-head"><h1>Settings</h1></header>
-      <section className="panel">
-        <h2>Routing and correction</h2>
-        <div className="form">
-          <label className="check">
-            <input type="checkbox" checked={localFirst} onChange={(e) => setLocalFirst(e.target.checked)} />
-            Use the local model for simple and private tasks
-          </label>
-          <label>Maximum correction attempts
-            <input type="number" min={1} max={10} value={maxAttempts}
-              onChange={(e) => setMaxAttempts(Number(e.target.value))} />
-          </label>
-          <label>Sandbox timeout (seconds)
-            <input type="number" min={10} max={600} value={timeout}
-              onChange={(e) => setTimeoutSec(Number(e.target.value))} />
-          </label>
-          <label>Spending limit
-            <input value="₹0 (free tiers only)" disabled readOnly />
-          </label>
-          <p className="muted small">Changes here are not saved yet. Saving arrives with the Spring Boot API.</p>
-        </div>
-      </section>
-    </>
+    <section className="panel">
+      <h2>Routing and correction</h2>
+      <div className="form">
+        <label className="check">
+          <input type="checkbox" checked={localFirst} onChange={(e) => setLocalFirst(e.target.checked)} />
+          Use the local model for simple and private tasks
+        </label>
+        <label>Maximum correction attempts
+          <input type="number" min={1} max={10} value={maxAttempts}
+            onChange={(e) => setMaxAttempts(Number(e.target.value))} />
+        </label>
+        <label>Sandbox timeout (seconds)
+          <input type="number" min={10} max={600} value={timeout}
+            onChange={(e) => setTimeoutSec(Number(e.target.value))} />
+        </label>
+        <label>Spending limit
+          <input value="₹0 (free tiers only)" disabled readOnly />
+        </label>
+        <p className="muted small">Changes here are not saved yet. Saving arrives with the Spring Boot API.</p>
+      </div>
+    </section>
   );
 }
 
@@ -328,14 +350,20 @@ export default function App() {
   const [section, setSection] = useState<SectionId>("overview");
   const [projects, setProjects] = useState<Project[]>(projectSeed);
   const [activeId, setActiveId] = useState(projectSeed[0].id);
+
   const active = projects.find((p) => p.id === activeId) ?? projects[0];
+  const page = sectionMeta[section];
 
   const addProject = (name: string, prompt: string) => {
     const id = `p${Date.now()}`;
-    setProjects((prev) => [{ id, name, prompt, stageIndex: 0, updated: "Just now" }, ...prev]);
+    setProjects((prev) => [
+      { id, name, prompt, stageIndex: 0, updated: "Just now" },
+      ...prev,
+    ]);
     setActiveId(id);
     setSection("overview");
   };
+
   const openProject = (id: string) => {
     setActiveId(id);
     setSection("overview");
@@ -344,19 +372,91 @@ export default function App() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand">conBuildAI</div>
-        <nav aria-label="Main">
-          {sections.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={section === id ? "active" : ""} onClick={() => setSection(id)}>
-              <Icon size={16} /> {label}
+        <div className="brand">
+          <span>conBuildAI</span>
+          <span className="brand-version">ENGINEERING WORKSPACE</span>
+        </div>
+
+        <nav aria-label="Main navigation">
+          <div className="nav-caption">WORKSPACE</div>
+          {sections.slice(0, 2).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={section === id ? "active" : ""}
+              onClick={() => setSection(id)}
+              aria-current={section === id ? "page" : undefined}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+
+          <div className="nav-caption">DEVELOPMENT</div>
+          {sections.slice(2, 4).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={section === id ? "active" : ""}
+              onClick={() => setSection(id)}
+              aria-current={section === id ? "page" : undefined}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+
+          <div className="nav-caption">SYSTEM</div>
+          {sections.slice(4).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={section === id ? "active" : ""}
+              onClick={() => setSection(id)}
+              aria-current={section === id ? "page" : undefined}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span>{label}</span>
             </button>
           ))}
         </nav>
       </aside>
+
       <main className="content">
-        <div className="notice">Simulated data. This interface is not connected to the backend yet.</div>
-        {section === "overview" && <Overview project={active} />}
-        {section === "projects" && <Projects projects={projects} onAdd={addProject} onOpen={openProject} />}
+        <header className="workspace-header">
+          <div className="workspace-context">
+            <span className="workspace-eyebrow">{page.eyebrow}</span>
+            <span className="workspace-separator">/</span>
+            <span>{page.title}</span>
+          </div>
+          <div className="workspace-indicators">
+            <span className="prototype-indicator">
+              <span className="prototype-dot" />
+              Prototype
+            </span>
+          </div>
+        </header>
+
+        <div className="notice" role="status">
+          <strong>Development preview.</strong>{" "}
+          This interface currently uses demonstration data.
+          Backend integration is not yet connected.
+        </div>
+
+        <div className="page-intro">
+          <div>
+            <span className="page-eyebrow">{page.eyebrow}</span>
+            <h1>{section === "overview" && active ? active.name : page.title}</h1>
+            <p className="muted">
+              {section === "overview" && active ? active.prompt : page.description}
+            </p>
+          </div>
+        </div>
+
+        {section === "overview" && active && <Overview project={active} />}
+        {section === "projects" && (
+          <Projects projects={projects} onAdd={addProject} onOpen={openProject} />
+        )}
         {section === "agents" && <AgentWorkspace />}
         {section === "code" && <CodeWorkspace />}
         {section === "qa" && <QualityAssurance />}
