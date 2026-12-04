@@ -6,10 +6,17 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
-  agentSeed, files, fixes, logLines, modelUsage, projectSeed,
-  routingExamples, stages, tests,
+  agentSeed, files, fixes, logLines, modelUsage,
+  routingExamples, tests,
 } from "./data";
-import type { Agent, Project, Status } from "./data";
+import type { Agent, Status } from "./data";
+
+import {
+  getProjects,
+  createProject as createProjectRequest,
+} from "./api/projects";
+
+import type { ApiProject } from "./api/projects";
 
 type SectionId = "overview" | "projects" | "agents" | "code" | "qa" | "models" | "settings";
 
@@ -72,98 +79,158 @@ function StatusIcon({ status }: { status: Status }) {
   return <Circle size={10} aria-label="Queued" />;
 }
 
-function Pipeline({ index }: { index: number }) {
-  return (
-    <ol className="pipeline">
-      {stages.map((stage, i) => {
-        const state = i < index ? "done" : i === index ? "running" : "queued";
-        return (
-          <li key={stage} className={`stage ${state}`}>
-            <span className="node"><StatusIcon status={state} /></span>
-            <span className="stage-name">{stage}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
+function Overview({ project }: { project: ApiProject }) {
+  const formatDate = (value: string) =>
+    new Date(value).toLocaleString();
 
-function Overview({ project }: { project: Project }) {
-  const done = project.stageIndex >= 6;
   return (
-    <>
-      <section className="panel">
-        <h2>Pipeline</h2>
-        <Pipeline index={project.stageIndex} />
-        <p className="muted small">
-          {done ? "All stages finished." : `Current stage: ${stages[project.stageIndex]}.`}
-        </p>
-      </section>
-      <div className="grid-2">
-        <section className="panel">
-          <h2>Latest test run</h2>
-          <dl className="facts">
-            <dt>Tests passed</dt><dd>{tests.filter((t) => t.passed).length} of {tests.length}</dd>
-            <dt>Correction attempts</dt><dd>{fixes.length}</dd>
-            <dt>Agents used</dt><dd>{agentSeed.length}</dd>
-            <dt>Cloud calls</dt><dd>{modelUsage[0].calls} (free tier)</dd>
-          </dl>
-        </section>
-        <section className="panel">
-          <h2>Execution log</h2>
-          <pre className="log">{logLines.slice(0, 5).join("\n")}</pre>
-        </section>
+    <section className="panel">
+      <h2>Project information</h2>
+
+      <dl className="facts">
+        <dt>Project ID</dt>
+        <dd className="mono">{project.id}</dd>
+
+        <dt>Status</dt>
+        <dd>{project.status}</dd>
+
+        <dt>Created</dt>
+        <dd>{formatDate(project.createdAt)}</dd>
+
+        <dt>Last updated</dt>
+        <dd>{formatDate(project.updatedAt)}</dd>
+      </dl>
+
+      <h3>Description</h3>
+      <p>{project.description || "No description provided."}</p>
+
+      <div className="notice">
+        Project record is stored in PostgreSQL.
+        The generation and execution pipeline has not yet been connected.
       </div>
-    </>
+    </section>
   );
 }
 
-function Projects({ projects, onAdd, onOpen }: {
-  projects: Project[];
-  onAdd: (name: string, prompt: string) => void;
+function Projects({
+  projects,
+  onAdd,
+  onOpen,
+  loading,
+  creating,
+  error,
+}: {
+  projects: ApiProject[];
+  onAdd: (name: string, description: string) => Promise<void>;
   onOpen: (id: string) => void;
+  loading: boolean;
+  creating: boolean;
+  error: string;
 }) {
   const [name, setName] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const submit = (e: FormEvent) => {
+  const [description, setDescription] = useState("");
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !prompt.trim()) return;
-    onAdd(name.trim(), prompt.trim());
-    setName("");
-    setPrompt("");
+
+    if (!name.trim() || !description.trim()) return;
+
+    try {
+      await onAdd(name.trim(), description.trim());
+      setName("");
+      setDescription("");
+    } catch {
+      // The parent displays the API error.
+    }
   };
+
   return (
     <>
       <section className="panel">
         <h2>New project</h2>
+
         <form onSubmit={submit} className="form">
-          <label>Project name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Student management system" />
+          <label>
+            Project name
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={120}
+              placeholder="Student management system"
+              required
+            />
           </label>
-          <label>Describe the application
-            <textarea rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Build a student management system with login, registration and an admin dashboard." />
+
+          <label>
+            Describe the application
+            <textarea
+              rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={5000}
+              placeholder="Build a student management system with login, registration and an admin dashboard."
+              required
+            />
           </label>
-          <button className="btn primary" type="submit" disabled={!name.trim() || !prompt.trim()}>
-            <Plus size={16} /> Create project
+
+          <button
+            className="btn primary"
+            type="submit"
+            disabled={!name.trim() || !description.trim() || creating}
+          >
+            <Plus size={16} />
+            {creating ? "Creating..." : "Create project"}
           </button>
         </form>
+
+        {error && (
+          <p role="alert" className="muted">
+            {error}
+          </p>
+        )}
       </section>
+
       <section className="panel">
         <h2>All projects</h2>
-        <table className="table">
-          <thead><tr><th>Name</th><th>Stage</th><th>Updated</th><th /></tr></thead>
-          <tbody>
-            {projects.map((p) => (
-              <tr key={p.id}>
-                <td>{p.name}</td>
-                <td>{p.stageIndex >= 6 ? "Finished" : stages[p.stageIndex]}</td>
-                <td className="muted">{p.updated}</td>
-                <td><button className="btn" onClick={() => onOpen(p.id)}>Open</button></td>
+
+        {loading ? (
+          <p className="muted">Loading projects...</p>
+        ) : projects.length === 0 ? (
+          <p className="muted">
+            No projects yet. Create your first project above.
+          </p>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Updated</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+
+            <tbody>
+              {projects.map((project) => (
+                <tr key={project.id}>
+                  <td>{project.name}</td>
+                  <td>{project.status}</td>
+                  <td className="muted">
+                    {new Date(project.updatedAt).toLocaleString()}
+                  </td>
+                  <td>
+                    <button
+                      className="btn"
+                      onClick={() => onOpen(project.id)}
+                    >
+                      Open
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
     </>
   );
@@ -348,20 +415,75 @@ function Settings() {
 
 export default function App() {
   const [section, setSection] = useState<SectionId>("overview");
-  const [projects, setProjects] = useState<Project[]>(projectSeed);
-  const [activeId, setActiveId] = useState(projectSeed[0].id);
+  const [projects, setProjects] = useState<ApiProject[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
 
   const active = projects.find((p) => p.id === activeId) ?? projects[0];
   const page = sectionMeta[section];
 
-  const addProject = (name: string, prompt: string) => {
-    const id = `p${Date.now()}`;
-    setProjects((prev) => [
-      { id, name, prompt, stageIndex: 0, updated: "Just now" },
-      ...prev,
-    ]);
-    setActiveId(id);
-    setSection("overview");
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProjects() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const result = await getProjects();
+
+        if (!cancelled) {
+          setProjects(result);
+          setActiveId(result[0]?.id ?? null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not load projects."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadProjects();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const addProject = async (name: string, description: string) => {
+    try {
+      setCreating(true);
+      setError("");
+
+      const created = await createProjectRequest({
+        name,
+        description,
+      });
+
+      setProjects((prev) => [created, ...prev]);
+      setActiveId(created.id);
+      setSection("overview");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not create project."
+      );
+      throw err;
+    } finally {
+      setCreating(false);
+    }
   };
 
   const openProject = (id: string) => {
@@ -429,34 +551,71 @@ export default function App() {
             <span className="workspace-separator">/</span>
             <span>{page.title}</span>
           </div>
+
           <div className="workspace-indicators">
             <span className="prototype-indicator">
               <span className="prototype-dot" />
-              Prototype
+              Development
             </span>
           </div>
         </header>
 
         <div className="notice" role="status">
           <strong>Development preview.</strong>{" "}
-          This interface currently uses demonstration data.
-          Backend integration is not yet connected.
+          Project management is connected to the backend.
+          Agent orchestration, code generation and QA are still demonstrations.
         </div>
 
         <div className="page-intro">
           <div>
             <span className="page-eyebrow">{page.eyebrow}</span>
-            <h1>{section === "overview" && active ? active.name : page.title}</h1>
+            <h1>
+              {section === "overview" && active
+                ? active.name
+                : page.title}
+            </h1>
             <p className="muted">
-              {section === "overview" && active ? active.prompt : page.description}
+              {section === "overview" && active
+                ? active.description
+                : page.description}
             </p>
           </div>
         </div>
 
-        {section === "overview" && active && <Overview project={active} />}
-        {section === "projects" && (
-          <Projects projects={projects} onAdd={addProject} onOpen={openProject} />
+        {section === "overview" && (
+          loading ? (
+            <section className="panel">
+              <p className="muted">Loading project information...</p>
+            </section>
+          ) : active ? (
+            <Overview project={active} />
+          ) : (
+            <section className="panel">
+              <h2>No projects available</h2>
+              <p className="muted">
+                Create your first project to get started.
+              </p>
+              <button
+                className="btn primary"
+                onClick={() => setSection("projects")}
+              >
+                <Plus size={16} /> Create project
+              </button>
+            </section>
+          )
         )}
+
+        {section === "projects" && (
+          <Projects
+            projects={projects}
+            onAdd={addProject}
+            onOpen={openProject}
+            loading={loading}
+            creating={creating}
+            error={error}
+          />
+        )}
+
         {section === "agents" && <AgentWorkspace />}
         {section === "code" && <CodeWorkspace />}
         {section === "qa" && <QualityAssurance />}

@@ -23,3 +23,9 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+# Maven build output
+**/target/
+*.class
+
+# Local runtime logs
+startup-log.txt
