@@ -75,6 +75,21 @@ public class ProjectController {
 
         return ResponseEntity.ok(ProjectResponse.from(project));
     }
+    @PatchMapping("/{id}/archive")
+public ResponseEntity<ProjectResponse> archiveProject(
+        @PathVariable UUID id) {
+
+    var project = projectService.archiveProject(id);
+    return ResponseEntity.ok(ProjectResponse.from(project));
+}
+
+@PatchMapping("/{id}/restore")
+public ResponseEntity<ProjectResponse> restoreProject(
+        @PathVariable UUID id) {
+
+    var project = projectService.restoreProject(id);
+    return ResponseEntity.ok(ProjectResponse.from(project));
+}
 
     // Delete a project
     @DeleteMapping("/{id}")

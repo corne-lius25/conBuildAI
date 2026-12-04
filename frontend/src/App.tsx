@@ -14,7 +14,16 @@ import type { Agent, Status } from "./data";
 import {
   getProjects,
   createProject as createProjectRequest,
+  updateProject as updateProjectRequest,
+  archiveProject as archiveProjectRequest,
+  restoreProject as restoreProjectRequest,
+  deleteProject as deleteProjectRequest,
 } from "./api/projects";
+
+import {
+  ProjectManagement,
+  ProjectOverview,
+} from "./ProjectManagement";
 
 import type { ApiProject } from "./api/projects";
 
@@ -79,51 +88,12 @@ function StatusIcon({ status }: { status: Status }) {
   return <Circle size={10} aria-label="Queued" />;
 }
 
-function Overview({ project }: { project: ApiProject }) {
-  const formatDate = (value: string) =>
-    new Date(value).toLocaleString();
-
-  return (
-    <section className="panel">
-      <h2>Project information</h2>
-
-      <dl className="facts">
-        <dt>Project ID</dt>
-        <dd className="mono">{project.id}</dd>
-
-        <dt>Status</dt>
-        <dd>{project.status}</dd>
-
-        <dt>Created</dt>
-        <dd>{formatDate(project.createdAt)}</dd>
-
-        <dt>Last updated</dt>
-        <dd>{formatDate(project.updatedAt)}</dd>
-      </dl>
-
-      <h3>Description</h3>
-      <p>{project.description || "No description provided."}</p>
-
-      <div className="notice">
-        Project record is stored in PostgreSQL.
-        The generation and execution pipeline has not yet been connected.
-      </div>
-    </section>
-  );
-}
-
 function Projects({
-  projects,
   onAdd,
-  onOpen,
-  loading,
   creating,
   error,
 }: {
-  projects: ApiProject[];
   onAdd: (name: string, description: string) => Promise<void>;
-  onOpen: (id: string) => void;
-  loading: boolean;
   creating: boolean;
   error: string;
 }) {
@@ -145,94 +115,44 @@ function Projects({
   };
 
   return (
-    <>
-      <section className="panel">
-        <h2>New project</h2>
+    <section className="panel">
+      <h2>New project</h2>
 
-        <form onSubmit={submit} className="form">
-          <label>
-            Project name
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={120}
-              placeholder="Student management system"
-              required
-            />
-          </label>
+      <form onSubmit={submit} className="form">
+        <label>
+          Project name
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={120}
+            placeholder="Student management system"
+            required
+          />
+        </label>
 
-          <label>
-            Describe the application
-            <textarea
-              rows={4}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={5000}
-              placeholder="Build a student management system with login, registration and an admin dashboard."
-              required
-            />
-          </label>
+        <label>
+          Describe the application
+          <textarea
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={5000}
+            placeholder="Build a student management system with login, registration and an admin dashboard."
+            required
+          />
+        </label>
 
-          <button
-            className="btn primary"
-            type="submit"
-            disabled={!name.trim() || !description.trim() || creating}
-          >
-            <Plus size={16} />
-            {creating ? "Creating..." : "Create project"}
-          </button>
-        </form>
+        <button
+          className="btn primary"
+          type="submit"
+          disabled={!name.trim() || !description.trim() || creating}
+        >
+          {creating ? "Creating..." : "Create project"}
+        </button>
+      </form>
 
-        {error && (
-          <p role="alert" className="muted">
-            {error}
-          </p>
-        )}
-      </section>
-
-      <section className="panel">
-        <h2>All projects</h2>
-
-        {loading ? (
-          <p className="muted">Loading projects...</p>
-        ) : projects.length === 0 ? (
-          <p className="muted">
-            No projects yet. Create your first project above.
-          </p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Status</th>
-                <th>Updated</th>
-                <th />
-              </tr>
-            </thead>
-
-            <tbody>
-              {projects.map((project) => (
-                <tr key={project.id}>
-                  <td>{project.name}</td>
-                  <td>{project.status}</td>
-                  <td className="muted">
-                    {new Date(project.updatedAt).toLocaleString()}
-                  </td>
-                  <td>
-                    <button
-                      className="btn"
-                      onClick={() => onOpen(project.id)}
-                    >
-                      Open
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    </>
+      {error && <p role="alert" className="muted">{error}</p>}
+    </section>
   );
 }
 
@@ -422,6 +342,10 @@ export default function App() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
 
+  const [projectBusy, setProjectBusy] = useState(false);
+  const [actionMessage, setActionMessage] = useState("");
+  const [actionError, setActionError] = useState("");
+
   const active = projects.find((p) => p.id === activeId) ?? projects[0];
   const page = sectionMeta[section];
 
@@ -483,6 +407,80 @@ export default function App() {
       throw err;
     } finally {
       setCreating(false);
+    }
+  };
+
+  const runProjectAction = async (
+    action: () => Promise<ApiProject>,
+    successMessage: string,
+  ) => {
+    try {
+      setProjectBusy(true);
+      setActionError("");
+      setActionMessage("");
+
+      const updated = await action();
+
+      setProjects((previous) =>
+        previous.map((project) =>
+          project.id === updated.id ? updated : project
+        )
+      );
+
+      setActionMessage(successMessage);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Project action failed."
+      );
+    } finally {
+      setProjectBusy(false);
+    }
+  };
+
+  const updateProject = (
+    id: string,
+    name: string,
+    description: string,
+  ) =>
+    runProjectAction(
+      () => updateProjectRequest(id, { name, description }),
+      "Project details updated successfully.",
+    );
+
+  const archiveProject = (id: string) =>
+    runProjectAction(
+      () => archiveProjectRequest(id),
+      "Project archived successfully.",
+    );
+
+  const restoreProject = (id: string) =>
+    runProjectAction(
+      () => restoreProjectRequest(id),
+      "Project restored successfully.",
+    );
+
+  const deleteProject = async (id: string) => {
+    try {
+      setProjectBusy(true);
+      setActionError("");
+      setActionMessage("");
+
+      await deleteProjectRequest(id);
+
+      const remaining = projects.filter((project) => project.id !== id);
+      setProjects(remaining);
+
+      if (activeId === id) {
+        setActiveId(remaining[0]?.id ?? null);
+      }
+
+      setActionMessage("Project permanently deleted.");
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not delete project."
+      );
+    } finally {
+      setProjectBusy(false);
     }
   };
 
@@ -588,13 +586,20 @@ export default function App() {
               <p className="muted">Loading project information...</p>
             </section>
           ) : active ? (
-            <Overview project={active} />
+            <ProjectOverview
+              project={active}
+              busy={projectBusy}
+              message={actionMessage}
+              error={actionError}
+              onUpdate={updateProject}
+              onArchive={archiveProject}
+              onRestore={restoreProject}
+              onDelete={deleteProject}
+            />
           ) : (
             <section className="panel">
               <h2>No projects available</h2>
-              <p className="muted">
-                Create your first project to get started.
-              </p>
+              <p className="muted">Create your first project to get started.</p>
               <button
                 className="btn primary"
                 onClick={() => setSection("projects")}
@@ -606,14 +611,28 @@ export default function App() {
         )}
 
         {section === "projects" && (
-          <Projects
-            projects={projects}
-            onAdd={addProject}
-            onOpen={openProject}
-            loading={loading}
-            creating={creating}
-            error={error}
-          />
+          <>
+            <Projects
+              onAdd={addProject}
+              creating={creating}
+              error={error}
+            />
+
+            <ProjectManagement
+  projects={projects}
+  onOpen={openProject}
+  loading={loading}
+  busy={projectBusy}
+/>
+
+            {actionMessage && (
+              <p className="notice" role="status">{actionMessage}</p>
+            )}
+
+            {actionError && (
+              <p className="muted" role="alert">{actionError}</p>
+            )}
+          </>
         )}
 
         {section === "agents" && <AgentWorkspace />}

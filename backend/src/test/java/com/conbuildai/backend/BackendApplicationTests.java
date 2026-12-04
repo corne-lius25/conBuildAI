@@ -93,6 +93,46 @@ class ProjectControllerIntegrationTests {
                 .andExpect(jsonPath("$.description")
                         .value("Updated description"));
     }
+    @Test
+void shouldArchiveProject() throws Exception {
+    var project = projectRepository.save(
+            new com.conbuildai.backend.project.entity.Project(
+                    "Project to Archive",
+                    "Testing archive functionality"));
+
+    mockMvc.perform(patch(
+            "/api/v1/projects/" + project.getId() + "/archive"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ARCHIVED"));
+
+    mockMvc.perform(get(
+            "/api/v1/projects/" + project.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ARCHIVED"));
+}
+
+@Test
+void shouldRestoreArchivedProject() throws Exception {
+    var project = projectRepository.save(
+            new com.conbuildai.backend.project.entity.Project(
+                    "Project to Restore",
+                    "Testing restore functionality"));
+
+    mockMvc.perform(patch(
+            "/api/v1/projects/" + project.getId() + "/archive"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ARCHIVED"));
+
+    mockMvc.perform(patch(
+            "/api/v1/projects/" + project.getId() + "/restore"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+    mockMvc.perform(get(
+            "/api/v1/projects/" + project.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ACTIVE"));
+}
 
     @Test
     void shouldDeleteProject() throws Exception {

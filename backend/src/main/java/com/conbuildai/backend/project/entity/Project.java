@@ -85,4 +85,12 @@ public class Project {
     this.name = name;
     this.description = description;
 }
+
+public void archive() {
+    this.status = ProjectStatus.ARCHIVED;
+}
+
+public void restore() {
+    this.status = ProjectStatus.ACTIVE;
+}
 }

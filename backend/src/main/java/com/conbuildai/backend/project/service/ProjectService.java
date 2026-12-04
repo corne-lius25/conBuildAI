@@ -48,6 +48,17 @@ public class ProjectService {
 
         return projectRepository.save(project);
     }
+    public Project archiveProject(UUID id) {
+    Project project = getProjectById(id);
+    project.archive();
+    return projectRepository.save(project);
+}
+
+public Project restoreProject(UUID id) {
+    Project project = getProjectById(id);
+    project.restore();
+    return projectRepository.save(project);
+}
 
     public void deleteProject(UUID id) {
         Project project = getProjectById(id);
