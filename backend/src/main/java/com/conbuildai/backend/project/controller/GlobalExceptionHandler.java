@@ -9,14 +9,20 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.conbuildai.backend.ai.provider.exception.AiProviderNotFoundException;
+import com.conbuildai.backend.orchestration.exception.ExecutionNotFoundException;
 import com.conbuildai.backend.project.exception.ProjectNotFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(ProjectNotFoundException.class)
+    @ExceptionHandler({
+            ProjectNotFoundException.class,
+            ExecutionNotFoundException.class,
+            AiProviderNotFoundException.class
+    })
     public ResponseEntity<Map<String, String>> handleNotFound(
-            ProjectNotFoundException exception) {
+            RuntimeException exception) {
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("error", exception.getMessage()));

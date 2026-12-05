@@ -146,4 +146,165 @@ void shouldRestoreArchivedProject() throws Exception {
         mockMvc.perform(get("/api/v1/projects/" + project.getId()))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void shouldCreateExecution() throws Exception {
+        var project = projectRepository.save(
+                new com.conbuildai.backend.project.entity.Project(
+                        "Execution Test Project",
+                        "Testing execution creation"));
+
+        mockMvc.perform(post(
+                "/api/v1/projects/" + project.getId() + "/executions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                        "prompt": "Build a simple task management application"
+                    }
+                    """))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.projectId")
+                        .value(project.getId().toString()))
+                .andExpect(jsonPath("$.prompt")
+                        .value("Build a simple task management application"))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    void shouldRejectEmptyExecutionPrompt() throws Exception {
+        var project = projectRepository.save(
+                new com.conbuildai.backend.project.entity.Project(
+                        "Invalid Execution Project",
+                        "Testing prompt validation"));
+
+        mockMvc.perform(post(
+                "/api/v1/projects/" + project.getId() + "/executions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                        "prompt": ""
+                    }
+                    """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void shouldRetrieveProjectExecutions() throws Exception {
+        var project = projectRepository.save(
+                new com.conbuildai.backend.project.entity.Project(
+                        "Execution List Project",
+                        "Testing execution listing"));
+
+        mockMvc.perform(post(
+                "/api/v1/projects/" + project.getId() + "/executions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                        "prompt": "First execution"
+                    }
+                    """))
+                .andExpect(status().isAccepted());
+
+        mockMvc.perform(get(
+                "/api/v1/projects/" + project.getId() + "/executions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].prompt")
+                        .value("First execution"))
+                .andExpect(jsonPath("$[0].status").value("PENDING"));
+    }
+
+    @Test
+    void shouldRetrieveExecutionById() throws Exception {
+        var project = projectRepository.save(
+                new com.conbuildai.backend.project.entity.Project(
+                        "Single Execution Project",
+                        "Testing execution retrieval"));
+
+        String response = mockMvc.perform(post(
+                "/api/v1/projects/" + project.getId() + "/executions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                        "prompt": "Create a secure login system"
+                    }
+                    """))
+                .andExpect(status().isAccepted())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+   String executionId = java.util.regex.Pattern
+        .compile("\"id\":\"([^\"]+)\"")
+        .matcher(response)
+        .results()
+        .findFirst()
+        .orElseThrow(() -> new AssertionError(
+                "Execution ID was not found in response"))
+        .group(1);
+        mockMvc.perform(get(
+                "/api/v1/projects/" + project.getId()
+                        + "/executions/" + executionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(executionId))
+                .andExpect(jsonPath("$.prompt")
+                        .value("Create a secure login system"))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    void shouldNotRetrieveExecutionUnderWrongProject() throws Exception {
+        var project = projectRepository.save(
+                new com.conbuildai.backend.project.entity.Project(
+                        "Original Execution Project",
+                        "Owns the execution"));
+
+        var anotherProject = projectRepository.save(
+                new com.conbuildai.backend.project.entity.Project(
+                        "Different Project",
+                        "Does not own the execution"));
+
+        String response = mockMvc.perform(post(
+                "/api/v1/projects/" + project.getId() + "/executions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                        "prompt": "Build a reporting dashboard"
+                    }
+                    """))
+                .andExpect(status().isAccepted())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String executionId = java.util.regex.Pattern
+                .compile("\"id\"\\s*:\\s*\"([^\"]+)\"")
+                .matcher(response)
+                .results()
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "Execution ID was not found in response"))
+                .group(1);
+
+        mockMvc.perform(get(
+                "/api/v1/projects/" + anotherProject.getId()
+                        + "/executions/" + executionId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenCreatingExecutionForMissingProject()
+            throws Exception {
+        mockMvc.perform(post(
+                "/api/v1/projects/00000000-0000-0000-0000-000000000001/executions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                        "prompt": "Build an application"
+                    }
+                    """))
+                .andExpect(status().isNotFound());
+    }
 }
